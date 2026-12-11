@@ -5,8 +5,16 @@ import os
 
 from agentkit.providers.base import ProveedorWhatsApp
 
-MAX_BURBUJAS = 4
 MAX_CHARS_BURBUJA = 400
+
+
+def max_burbujas() -> int:
+    """Tope de burbujas por respuesta, leído del .env en cada llamada. Si no es un entero ≥1, usa 2."""
+    try:
+        n = int(os.getenv("MAX_BURBUJAS", "2"))
+    except ValueError:
+        return 2
+    return n if n >= 1 else 2
 
 
 def partir_en_burbujas(texto: str) -> list[str]:
@@ -21,8 +29,9 @@ def partir_en_burbujas(texto: str) -> list[str]:
             burbujas[-1] += "\n" + p
         else:
             burbujas.append(p)
-    if len(burbujas) > MAX_BURBUJAS:
-        burbujas = burbujas[:MAX_BURBUJAS - 1] + ["\n\n".join(burbujas[MAX_BURBUJAS - 1:])]
+    maximo = max_burbujas()
+    if len(burbujas) > maximo:
+        burbujas = burbujas[:maximo - 1] + ["\n\n".join(burbujas[maximo - 1:])]
     return burbujas
 
 
