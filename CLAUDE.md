@@ -39,7 +39,7 @@ Lo que el core ya trae (no lo re-implementes):
 | **Chat web** embebido en una landing (mismo agente, memoria y avisos a ADMIN_PHONE que WhatsApp; sin voz ni modo borrador; apagado sin `WEB_CHAT_ORIGINS`) | `agentkit/web.py` (`POST /chat` + `GET /widget.js`) |
 | Herramientas base: buscar conocimiento, registrar lead, crear ticket, recordar cliente, **derivar a humano** (pausa el bot y avisa al equipo), **link de pago** (Wompi / MercadoPago / Stripe) | `agentkit/herramientas.py` |
 | Respuestas en **burbujas cortas con pausas** (humanización) | `agentkit/humanizar.py` |
-| **Notas de voz** → texto (OpenAI `gpt-4o-mini-transcribe`) y **respuesta en voz** humana (OpenAI `gpt-audio-1.5`, voz femenina `marin`, muestra «O3» elegida por prueba de oído; guarda de fidelidad y respaldo automático `gpt-4o-mini-tts` → Gemini `Kore`; voz e instrucciones configurables en .env) | `agentkit/voz.py` |
+| **Notas de voz** → texto (OpenAI `gpt-4o-mini-transcribe`) y **respuesta en voz** humana (OpenAI `gpt-audio-1.5`, voz femenina `marin`, muestra «O3» elegida por prueba de oído; guarda de fidelidad y respaldo automático Gemini `Kore`; voz e instrucciones configurables en .env) | `agentkit/voz.py` |
 | **Costo en USD por agente**: cada llamada a Claude/STT/TTS queda en la tabla `uso_api`; `/estado` devuelve `costo_usd` (hoy, mes, desglose) | `agentkit/precios.py` + `agentkit/memory.py` |
 | **Reporte diario** al equipo por WhatsApp (`GET /reporte` con cabecera `X-Reporte-Token`; `?token=` sigue sirviendo) | `agentkit/reporte.py` |
 | **Mensajes procesados en la base**: un webhook reintentado por Meta/Twilio/Instagram no se responde dos veces, ni tras un reinicio (tabla `mensajes_procesados`, 7 días; si la base falla, se atiende igual) | `agentkit/memory.py` + `agentkit/main.py` |
@@ -251,11 +251,11 @@ PREGUNTA 13 (opcional): ¿Quieres que el agente entienda notas de voz?
               de corrido, nada de locutor ni de robot). Ajústalo al tono del
               negocio sin tocar código; el core le agrega siempre «di palabra
               por palabra el mensaje, no agregues ni quites nada».
+            - OpenAI retira gpt-4o-mini-tts el 6-ene-2027.
             - Respaldo automático: si gpt-audio falla o cambia el texto (la
               guarda compara la transcripción que devuelve el modelo, no el
               mp3; números, negaciones y días deben coincidir exactos), habla
-              gpt-4o-mini-tts (voz marin) y
-              luego Gemini Kore si hay GEMINI_API_KEY. Gemini es opcional; si
+              Gemini Kore si hay GEMINI_API_KEY. Gemini es opcional; si
               la pide, que sea de un proyecto con FACTURACIÓN ACTIVA (el tier
               gratis puede entrenar con los datos: choca con la Ley 1581) y
               requiere ffmpeg (el Dockerfile ya lo instala).

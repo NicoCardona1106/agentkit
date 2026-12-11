@@ -48,9 +48,6 @@ PRECIOS: dict[str, dict[str, str]] = {
     "whisper-large-v3": {"hora": "0.111", "minimo_segundos": "10"},
     "whisper-large-v3-turbo": {"hora": "0.04", "minimo_segundos": "10"},
     # TTS — solo el audio de salida; el texto de entrada (USD 0,50-0,60/M tokens) es despreciable.
-    # SIN VERIFICAR la equivalencia por minuto: la página de OpenAI hoy publica USD 12/M tokens de
-    # audio de salida sin costo por minuto; 0.015/min es la estimación que OpenAI publicaba en 2025.
-    "gpt-4o-mini-tts": {"minuto": "0.015"},
     # Gemini: USD 10/M tokens de audio (2.5 Flash) y 9/M (3.8 Flash, hasta 2026-12-31; 18/M desde
     # 2027-01-01), a 25 tokens por segundo de audio.
     # Default: gemini-3.8-flash-tts. El 2.5 se deja para leer históricos (Google lo apaga el 2026-11-17).
