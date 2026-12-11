@@ -57,16 +57,47 @@ if pytest:
 
 
 def test_humanizar():
-    from agentkit.humanizar import MAX_BURBUJAS, partir_en_burbujas, pausa_escritura
+    from agentkit.humanizar import max_burbujas, partir_en_burbujas, pausa_escritura
 
     assert partir_en_burbujas("hola") == ["hola"]
     burbujas = partir_en_burbujas("Primer párrafo con suficiente texto para no unirse." * 3
                                   + "\n\n" + "Segundo párrafo también largo para quedar separado." * 3)
     assert len(burbujas) == 2
     muchas = partir_en_burbujas("\n\n".join(f"Párrafo número {i} " + "relleno " * 20 for i in range(8)))
-    assert len(muchas) <= MAX_BURBUJAS
+    assert len(muchas) <= max_burbujas()
     assert "".join(muchas).count("Párrafo número") == 8  # no se pierde contenido
     assert 0 < pausa_escritura("hola " * 100) <= 3.0
+
+
+def test_max_burbujas_por_defecto():
+    from unittest import mock
+    from agentkit.humanizar import partir_en_burbujas
+
+    texto = "\n\n".join(f"Párrafo número {i} " + "relleno " * 20 for i in range(8))
+    with mock.patch.dict(os.environ):
+        os.environ.pop("MAX_BURBUJAS", None)
+        assert len(partir_en_burbujas(texto)) == 2
+
+
+def test_max_burbujas_desde_env():
+    from unittest import mock
+    from agentkit.humanizar import partir_en_burbujas
+
+    texto = "\n\n".join(f"Párrafo número {i} " + "relleno " * 20 for i in range(8))
+    with mock.patch.dict(os.environ, {"MAX_BURBUJAS": "3"}):
+        partes = partir_en_burbujas(texto)
+    assert len(partes) == 3
+    assert "".join(partes).count("Párrafo número") == 8  # lo sobrante se junta en la última, no se pierde
+
+
+def test_max_burbujas_valor_invalido_usa_2():
+    from unittest import mock
+    from agentkit.humanizar import partir_en_burbujas
+
+    texto = "\n\n".join(f"Párrafo número {i} " + "relleno " * 20 for i in range(8))
+    for valor in ("abc", "", "0", "-1", "2.5"):
+        with mock.patch.dict(os.environ, {"MAX_BURBUJAS": valor}):
+            assert len(partir_en_burbujas(texto)) == 2, valor
 
 
 def test_firma_twilio():
@@ -3362,7 +3393,8 @@ def test_f5a_humanizar_corta_al_fallar():
             self.intentos.append(t)
             return len(self.intentos) != self.falla_en
 
-    with _entorno_f5a(HUMANIZAR="true"), mock.patch.object(humanizar, "pausa_escritura", lambda t: 0):
+    # Con el tope por defecto (2) los 3 párrafos quedarían en 2 burbujas y no habría tercera que cortar
+    with _entorno_f5a(HUMANIZAR="true", MAX_BURBUJAS="3"), mock.patch.object(humanizar, "pausa_escritura", lambda t: 0):
         malo = Prov(falla_en=2)
         assert asyncio.run(humanizar.enviar_humanizado(malo, "57300", texto)) is False
         assert len(malo.intentos) == 2  # la tercera no se intentó
@@ -3606,6 +3638,9 @@ def test_f5a_aviso_se_parte_en_utf16():
 
 if __name__ == "__main__":
     test_humanizar()
+    test_max_burbujas_por_defecto()
+    test_max_burbujas_desde_env()
+    test_max_burbujas_valor_invalido_usa_2()
     test_notificar_telegram_y_sin_canal()
     test_firma_twilio()
     test_firma_meta()

@@ -258,6 +258,12 @@ admin). Apagado por defecto: sin `WEB_CHAT_ORIGINS`, `/chat` y `/widget.js` resp
 | `WEB_CHAT_MSG_PAUSA` | «Ya le avisé a un asesor; te escribe pronto por WhatsApp.» | Respuesta cuando la conversación está derivada a un humano |
 | `WEB_CHAT_MSG_TOPE` | «Por hoy ya no puedo seguir esta conversación. Escríbenos por WhatsApp.» | Respuesta al superar `WEB_CHAT_TOPE_USD_DIA` |
 
+## Comportamiento de las respuestas
+
+| Variable | Default | Para qué |
+|----------|---------|----------|
+| `MAX_BURBUJAS` | `2` | Máximo de burbujas por respuesta, en WhatsApp y en `/chat`. Lo que sobre se junta en la última. Entero ≥ 1; si no es válido o es menor que 1, usa 2 |
+
 ## Stack
 
 | Componente | Tecnología |
