@@ -11,15 +11,14 @@
 #   - openai-audio → gpt-audio-1.5 (OPENAI_AUDIO_MODELO o TTS_MODELO, solo gpt-audio*). Es
 #     conversacional y puede cambiar el texto: la guarda es_fiel compara su transcript con lo pedido
 #     y, si no coincide (o cambia un número), descarta el audio y pasa al respaldo.
-#   - openai → gpt-4o-mini-tts, mp3 directo (respaldo 1).
-#   - gemini → gemini-3.8-flash-tts, GEMINI_TTS_VOZ o TTS_VOZ (default Kore; respaldo 2).
+#   - gemini → gemini-3.8-flash-tts, GEMINI_TTS_VOZ o TTS_VOZ (default Kore; respaldo).
 #     Devuelve PCM: requiere ffmpeg para mp3. Usar una key con facturación activa: en el tier
 #     gratis Google puede entrenar con los datos (choca con la Ley 1581 frente al cliente).
-#   Las dos de OpenAI usan OPENAI_TTS_VOZ o TTS_VOZ (default marin).
+#   OpenAI usa OPENAI_TTS_VOZ o TTS_VOZ (default marin).
 #   TTS_PROVEEDOR elige el primero (default: el primero de _TTS con key); si falla, se intentan los
 #   respaldos (_RESPALDOS) que tengan key. Forzar un proveedor sin su key deja al agente sin voz.
 #   TTS_INSTRUCCIONES (tono, acento y ritmo) aplica a todos: gpt-audio la recibe en el mensaje
-#   system (tras LECTOR_GPT_AUDIO), gpt-4o-mini-tts en `instructions` y Gemini antepuesta al
+#   system (tras LECTOR_GPT_AUDIO) y Gemini antepuesta al
 #   texto (ver _texto_gemini). Defaults: INSTRUCCIONES_FLUIDO (OpenAI) e INSTRUCCIONES_GEMINI.
 # Cada proveedor valida modelo y voz: si un valor es de otro proveedor (un .env viejo con
 # VOZ_MODELO=whisper-large-v3 o TTS_VOZ=Kore al pasar a OpenAI), usa su default y avisa una vez.
@@ -87,6 +86,12 @@ def _opcion(proveedor: str, variables: tuple[str, ...], default: str, valido) ->
 def _elegir(tabla: dict, variable: str) -> str | None:
     """Proveedor forzado por `variable` (None si no tiene key), o el primero de la tabla con key."""
     forzado = os.getenv(variable, "").strip().lower()
+    if variable == "TTS_PROVEEDOR" and forzado == "openai":
+        aviso = "TTS_PROVEEDOR=openai retirado: se usa openai-audio con su modelo por defecto"
+        if aviso not in _avisados:
+            _avisados.add(aviso)
+            logger.warning(aviso)
+        forzado = "openai-audio"
     for nombre in ([forzado] if forzado else list(tabla)):
         if nombre in tabla and os.getenv(tabla[nombre][0]):
             return nombre
@@ -242,11 +247,6 @@ async def sintetizar(texto: str) -> bytes | None:
     return None
 
 
-def _voz_openai() -> str:
-    # gpt-4o-mini-tts. OpenAI recomienda marin o cedar por calidad; marin es la voz de la muestra O3
-    return _opcion("openai", ("OPENAI_TTS_VOZ", "TTS_VOZ"), "marin", VOCES_OPENAI.__contains__)
-
-
 async def _sintetizar_openai_audio(texto: str, modelo: str) -> bytes | None:
     """gpt-audio por Chat Completions con audio, exactamente como la muestra O3: system =
     LECTOR_GPT_AUDIO + instrucciones, user = el texto entre <leer></leer>. Registra el costo con el usage real y descarta
@@ -282,27 +282,6 @@ async def _sintetizar_openai_audio(texto: str, modelo: str) -> bytes | None:
         logger.warning(f"gpt-audio cambió el texto ({len(texto)} → {len(dicho)} caracteres), se descarta el audio")
         return None
     return base64.b64decode(audio["data"])
-
-
-async def _sintetizar_openai(texto: str, modelo: str) -> bytes | None:
-    payload = {
-        "model": modelo,
-        "voice": _voz_openai(),
-        "input": texto,
-        "response_format": "mp3",
-    }
-    if not modelo.startswith("tts-1"):  # tts-1 y tts-1-hd no aceptan instructions
-        payload["instructions"] = os.getenv("TTS_INSTRUCCIONES", INSTRUCCIONES_FLUIDO)
-    async with httpx.AsyncClient(timeout=TIMEOUT_TTS) as client:
-        r = await client.post(
-            "https://api.openai.com/v1/audio/speech",
-            headers={"Authorization": f"Bearer {os.getenv('OPENAI_API_KEY')}"},
-            json=payload,
-        )
-        if r.status_code != 200:
-            logger.error(f"Error TTS OpenAI: {r.status_code} — {r.text}")
-            return None
-        return r.content
 
 
 def _texto_gemini(texto: str, modelo: str) -> str:
@@ -372,11 +351,9 @@ async def _pcm_a_mp3(pcm: bytes) -> bytes | None:
 _TTS = {
     "openai-audio": ("OPENAI_API_KEY", _sintetizar_openai_audio, "gpt-audio-1.5",
                      lambda m: m.startswith("gpt-audio")),
-    "openai": ("OPENAI_API_KEY", _sintetizar_openai, "gpt-4o-mini-tts",
-               lambda m: m.startswith(("gpt-", "tts-")) and not m.startswith("gpt-audio")),
     "gemini": ("GEMINI_API_KEY", _sintetizar_gemini, "gemini-3.8-flash-tts",
                lambda m: m.startswith("gemini-")),
 }
 # Respaldos, en orden, si el primero falla o gpt-audio no pasa la guarda. gpt-audio no es respaldo
 # de nadie: si se fuerza otro proveedor es para no pagarlo.
-_RESPALDOS = ("openai", "gemini")
+_RESPALDOS = ("gemini",)

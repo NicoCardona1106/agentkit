@@ -204,17 +204,17 @@ def test_tts():
     os.environ["OPENAI_API_KEY"] = "sk-test"
     os.environ["GEMINI_API_KEY"] = "AIza-test"
     assert voz._elegir(voz._TTS, "TTS_PROVEEDOR") == "openai-audio"  # default: voz O3 (prueba de oído)
-    assert voz._cadena_tts() == ["openai-audio", "openai", "gemini"]  # y sus respaldos
-    os.environ["TTS_PROVEEDOR"] = "openai"
-    assert voz._elegir(voz._TTS, "TTS_PROVEEDOR") == "openai"
-    assert voz._cadena_tts() == ["openai", "gemini"]  # gpt-audio nunca es respaldo
+    assert voz._cadena_tts() == ["openai-audio", "gemini"]  # y sus respaldos
+    os.environ["TTS_PROVEEDOR"] = "openai-audio"
+    assert voz._elegir(voz._TTS, "TTS_PROVEEDOR") == "openai-audio"
+    assert voz._cadena_tts() == ["openai-audio", "gemini"]  # gpt-audio nunca es respaldo
     os.environ.pop("TTS_PROVEEDOR")
     os.environ.pop("GEMINI_API_KEY")
-    assert voz._cadena_tts() == ["openai-audio", "openai"]  # sin key de Gemini
+    assert voz._cadena_tts() == ["openai-audio"]  # sin key de Gemini
     os.environ["GEMINI_API_KEY"] = "AIza-test"
     os.environ["TTS_PROVEEDOR"] = "gemini"
     assert voz._elegir(voz._TTS, "TTS_PROVEEDOR") == "gemini"
-    assert voz._cadena_tts() == ["gemini", "openai"]
+    assert voz._cadena_tts() == ["gemini"]
     os.environ["TTS_PROVEEDOR"] = "elevenlabs"  # aún no implementado: sin voz, no otro proveedor
     assert not voz.tts_configurada()
     os.environ["TTS_PROVEEDOR"] = "gemini"
@@ -492,7 +492,7 @@ def test_precios_decimal():
     assert precios.costo_llm("modelo-desconocido", 1000, 1000) == Decimal(0)
 
     assert precios.costo_audio("gpt-4o-mini-transcribe", Decimal(30)) == Decimal("0.0015")
-    assert precios.costo_audio("gpt-4o-mini-tts", Decimal(60)) == Decimal("0.015")
+    assert precios.costo_audio("modelo-desconocido", Decimal(60)) == Decimal(0)
     # Groq whisper-large-v3: USD 0.111/hora con mínimo facturado de 10 s
     assert precios.costo_audio("whisper-large-v3", Decimal(3)) == Decimal("0.111") / 60 * 10 / 60
 
@@ -595,7 +595,7 @@ def test_voz_valores_de_otro_proveedor():
         os.environ.pop(var, None)
     os.environ.update(viejas)
     os.environ["OPENAI_API_KEY"] = "sk-test"
-    os.environ["TTS_PROVEEDOR"] = "openai"
+    os.environ["TTS_PROVEEDOR"] = "openai-audio"
 
     enviados = []
 
@@ -604,7 +604,7 @@ def test_voz_valores_de_otro_proveedor():
         if "googleapis" in str(request.url):
             pcm = base64.b64encode(b"pcm").decode()
             return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {"data": pcm}}]}}]})
-        return httpx.Response(200, content=b"mp3")
+        return httpx.Response(200, json={"choices": [{"message": {"audio": {"data": base64.b64encode(b"mp3").decode(), "transcript": "hola"}}}]})
 
     async def pcm_falso(pcm):
         return b"mp3-gemini"
@@ -623,22 +623,22 @@ def test_voz_valores_de_otro_proveedor():
             assert asyncio.run(voz.sintetizar("hola")) == b"mp3"
             assert asyncio.run(voz.sintetizar("hola")) == b"mp3"
         cuerpo = json.loads(enviados[-1].content)
-        assert cuerpo["model"] == "gpt-4o-mini-tts" and cuerpo["voice"] == "marin"
+        assert cuerpo["model"] == "gpt-audio-1.5" and cuerpo["audio"]["voice"] == "marin"
         assert len(avisos) == 3, avisos  # VOZ_MODELO, TTS_MODELO y TTS_VOZ: una vez cada uno
 
         os.environ["OPENAI_TTS_VOZ"] = "coral"  # la específica gana sobre TTS_VOZ
         asyncio.run(voz.sintetizar("hola"))
-        assert json.loads(enviados[-1].content)["voice"] == "coral"
+        assert json.loads(enviados[-1].content)["audio"]["voice"] == "coral"
 
         os.environ["STT_PROVEEDOR"] = "groq"  # Groq forzado con un modelo de OpenAI
         os.environ["GROQ_API_KEY"] = "gsk-test"
         os.environ["VOZ_MODELO"] = "gpt-4o-mini-transcribe"
         assert voz._config()[3] == "whisper-large-v3"
 
-        # Respaldo Gemini con el .env de OpenAI (TTS_VOZ=marin, TTS_MODELO=gpt-4o-mini-tts)
+        # Respaldo Gemini con el .env de OpenAI (TTS_VOZ=marin, TTS_MODELO=gpt-audio-1.5)
         os.environ.pop("OPENAI_API_KEY")
         os.environ.pop("TTS_PROVEEDOR")
-        os.environ.update({"GEMINI_API_KEY": "AIza-test", "TTS_VOZ": "marin", "TTS_MODELO": "gpt-4o-mini-tts"})
+        os.environ.update({"GEMINI_API_KEY": "AIza-test", "TTS_VOZ": "marin", "TTS_MODELO": "gpt-audio-1.5"})
         assert asyncio.run(voz.sintetizar("hola")) == b"mp3-gemini"
         assert voz._TTS["gemini"][2] == "gemini-3.8-flash-tts"  # default del proveedor
         assert "gemini-3.8-flash-tts" in str(enviados[-1].url)
@@ -659,7 +659,7 @@ def test_voz_valores_de_otro_proveedor():
         assert "gemini-2.5-flash-preview-tts" in str(enviados[-1].url)
         assert cuerpo["contents"][0]["parts"][0] == {"text": "Habla como paisa\n\nhola"}
         assert "responseFormat" not in cuerpo["generationConfig"]
-        os.environ["TTS_MODELO"] = "gpt-4o-mini-tts"
+        os.environ["TTS_MODELO"] = "gpt-audio-1.5"
         os.environ["GEMINI_TTS_VOZ"] = "Puck"
         asyncio.run(voz.sintetizar("hola"))
         voz_gemini = json.loads(enviados[-1].content)["generationConfig"]["speechConfig"]
@@ -775,8 +775,55 @@ def test_costo_llm_registrado_y_fallo_no_rompe():
     asyncio.run(correr())
 
 
+def test_tts_sin_modelo_retirado_y_compatibilidad():
+    import json
+    import logging
+    from decimal import Decimal
+    from unittest.mock import patch
+
+    import httpx
+
+    from agentkit import precios, voz
+
+    retirado = "gpt-4o-mini-tts"
+    enviados = []
+
+    def responder(request):
+        cuerpo = json.loads(request.content)
+        enviados.append((str(request.url), cuerpo))
+        return httpx.Response(200, json={"choices": [{"message": {"audio": {
+            "data": base64.b64encode(b"mp3").decode(), "transcript": "hola"}}}]})
+
+    cliente_real = httpx.AsyncClient
+    avisados = voz._avisados.copy()
+    try:
+        for viejas in ({"TTS_PROVEEDOR": "openai"}, {"TTS_MODELO": retirado},
+                       {"TTS_PROVEEDOR": "openai", "TTS_MODELO": retirado}):
+            voz._avisados.clear()
+            with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test", "GEMINI_API_KEY": "AIza-test", **viejas}, clear=True), \
+                 patch.object(httpx, "AsyncClient", lambda **kw: cliente_real(transport=httpx.MockTransport(responder), **kw)), \
+                 patch.object(precios, "registrar"):
+                assert set(voz._TTS) == {"openai-audio", "gemini"}
+                assert retirado not in {fila[2] for fila in voz._TTS.values()}
+                assert voz._RESPALDOS == ("gemini",)
+                with _Captura(logging.WARNING) as avisos:
+                    for _ in range(2):
+                        assert voz.tts_configurada()
+                        assert voz._cadena_tts() == ["openai-audio", "gemini"]
+                        assert asyncio.run(voz.sintetizar("hola")) == b"mp3"
+                assert len(avisos) == len(viejas), avisos
+                assert all(any(variable in aviso for aviso in avisos) for variable in viejas)
+                assert enviados[-1][0].endswith("/chat/completions")
+                assert enviados[-1][1]["model"] == "gpt-audio-1.5"
+                assert retirado not in precios.PRECIOS
+                assert precios.costo_audio(retirado, Decimal(60)) == Decimal(0)
+    finally:
+        voz._avisados.clear()
+        voz._avisados.update(avisados)
+
+
 def test_tts_openai_payload_y_costo():
-    """OpenAI TTS manda voz + instructions (mp3) y registra una fila tts con los caracteres;
+    """OpenAI audio manda voz + instrucciones (mp3) y registra una fila tts con los caracteres;
     un registro que falla no impide devolver el audio. Sin red: transporte falso de httpx."""
     import json
 
@@ -788,7 +835,8 @@ def test_tts_openai_payload_y_costo():
 
     def responder(request):
         enviados.append(request)
-        return httpx.Response(200, content=b"ID3-mp3-falso")
+        texto = json.loads(request.content)["messages"][1]["content"][6:-7]
+        return httpx.Response(200, json={"choices": [{"message": {"audio": {"data": base64.b64encode(b"ID3-mp3-falso").decode(), "transcript": texto}}}], "usage": _USAGE_GPT_AUDIO})
 
     async def correr():
         await memory.inicializar_db()
@@ -805,20 +853,20 @@ def test_tts_openai_payload_y_costo():
         for var in ("TTS_PROVEEDOR", "TTS_MODELO", "TTS_VOZ", "TTS_INSTRUCCIONES", "GEMINI_API_KEY"):
             os.environ.pop(var, None)
         os.environ["OPENAI_API_KEY"] = "sk-test"
-        os.environ["TTS_PROVEEDOR"] = "openai"
+        os.environ["TTS_PROVEEDOR"] = "openai-audio"
         try:
             memory.registrar_uso = capturar
             assert await voz.sintetizar("Hola, claro que sí") == b"ID3-mp3-falso"
             cuerpo = json.loads(enviados[-1].content)
-            assert cuerpo["model"] == "gpt-4o-mini-tts" and cuerpo["voice"] == "marin"
-            assert cuerpo["response_format"] == "mp3" and "Colombia" in cuerpo["instructions"]
+            assert cuerpo["model"] == "gpt-audio-1.5" and cuerpo["audio"]["voice"] == "marin"
+            assert cuerpo["audio"]["format"] == "mp3" and "Colombia" in cuerpo["messages"][0]["content"]
             (fila,) = filas
             assert fila["tipo"] == "tts" and fila["caracteres"] == len("Hola, claro que sí")
 
             os.environ["TTS_INSTRUCCIONES"] = "Habla como paisa"
             memory.registrar_uso = reventar
             assert await voz.sintetizar("Hola") == b"ID3-mp3-falso"
-            assert json.loads(enviados[-1].content)["instructions"] == "Habla como paisa"
+            assert json.loads(enviados[-1].content)["messages"][0]["content"] == f"{voz.LECTOR_GPT_AUDIO} Habla como paisa"
         finally:
             httpx.AsyncClient, memory.registrar_uso = cliente_real, registrar_real
             for var in ("OPENAI_API_KEY", "TTS_INSTRUCCIONES", "TTS_PROVEEDOR"):
@@ -933,7 +981,7 @@ def test_es_fiel():
 
 def test_tts_gpt_audio_payload_guarda_y_costo():
     """Default openai-audio: payload de Chat Completions como la muestra O3, costo desde usage y
-    caída al respaldo (gpt-4o-mini-tts) si el transcript no pasa la guarda, registrando las dos
+    caída al respaldo (Gemini Kore) si el transcript no pasa la guarda, registrando las dos
     llamadas. Si todo el TTS falla, sintetizar devuelve None sin lanzar. Sin red."""
     import json
     import logging
@@ -958,7 +1006,7 @@ def test_tts_gpt_audio_payload_guarda_y_costo():
             audio = {"data": base64.b64encode(b"mp3-o3").decode(), "transcript": dicho[0]}
             return httpx.Response(200, json={"choices": [{"message": {"audio": audio}}],
                                              "usage": _USAGE_GPT_AUDIO})
-        return httpx.Response(200, content=b"mp3-respaldo")
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {"data": base64.b64encode(b"pcm").decode()}}]}}]})
 
     filas = []
 
@@ -970,6 +1018,14 @@ def test_tts_gpt_audio_payload_guarda_y_costo():
     for var in todas:
         os.environ.pop(var, None)
     os.environ["OPENAI_API_KEY"] = "sk-test"
+    os.environ["GEMINI_API_KEY"] = "AIza-test"
+
+    async def pcm_falso(pcm):
+        assert pcm == b"pcm"
+        return b"mp3-respaldo"
+
+    pcm_real = voz._pcm_a_mp3
+    voz._pcm_a_mp3 = pcm_falso
     cliente_real, registrar_real = httpx.AsyncClient, memory.registrar_uso
     httpx.AsyncClient = lambda **kw: cliente_real(transport=httpx.MockTransport(responder), **kw)
     memory.registrar_uso = capturar
@@ -1000,11 +1056,11 @@ def test_tts_gpt_audio_payload_guarda_y_costo():
             assert any("cambió el texto" in a for a in avisos), avisos
             # Sin la respuesta al cliente ni lo que dijo la voz en el log (Ley 1581): solo largos.
             assert not any("3.500" in a or "3.000" in a or "Hola" in a for a in avisos), avisos
-            assert "audio/speech" in str(enviados[-1].url)
+            assert "gemini-3.8-flash-tts:generateContent" in str(enviados[-1].url)
             respaldo = json.loads(enviados[-1].content)
-            assert respaldo["model"] == "gpt-4o-mini-tts" and respaldo["voice"] == "marin"
-            assert respaldo["instructions"] == voz.INSTRUCCIONES_FLUIDO
-            assert [f["proveedor"] for f in filas] == ["openai-audio", "openai"]
+            assert respaldo["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Kore"
+            assert respaldo["contents"][0]["parts"][0]["text"] == texto
+            assert [f["proveedor"] for f in filas] == ["openai-audio", "gemini"]
             assert filas[0]["usd"] == "0.0552000000"  # la llamada descartada también se cobra
 
         # Voz que no es de OpenAI (p. ej. una de Gemini): gpt-audio usa marin
@@ -1015,7 +1071,7 @@ def test_tts_gpt_audio_payload_guarda_y_costo():
         os.environ.pop("OPENAI_TTS_VOZ")
 
         # Modelo validado: uno que no es gpt-audio se ignora (default + aviso)
-        os.environ["TTS_MODELO"] = "gpt-4o-mini-tts"
+        os.environ["TTS_MODELO"] = "gemini-3.8-flash-tts"
         dicho[0] = texto
         assert asyncio.run(voz.sintetizar(texto)) == b"mp3-o3"
         assert json.loads(enviados[-1].content)["model"] == "gpt-audio-1.5"
@@ -1023,13 +1079,14 @@ def test_tts_gpt_audio_payload_guarda_y_costo():
 
         # 4) Todo el TTS caído (HTTP 500 y sin red), con Gemini de último respaldo: None, sin lanzar
         os.environ["GEMINI_API_KEY"] = "AIza-test"
-        assert voz._cadena_tts() == ["openai-audio", "openai", "gemini"]
+        assert voz._cadena_tts() == ["openai-audio", "gemini"]
         for falla in (500, None):
             estado["http"] = falla
             n = len(enviados)
             assert asyncio.run(voz.sintetizar(texto)) is None
-            assert len(enviados) - n == 3  # probó los tres
+            assert len(enviados) - n == 2  # probó ambos
     finally:
+        voz._pcm_a_mp3 = pcm_real
         httpx.AsyncClient, memory.registrar_uso = cliente_real, registrar_real
         for var in todas:
             os.environ.pop(var, None)
@@ -3659,6 +3716,7 @@ if __name__ == "__main__":
     test_duracion_audio()
     test_modelo_default_haiku()
     test_costo_llm_registrado_y_fallo_no_rompe()
+    test_tts_sin_modelo_retirado_y_compatibilidad()
     test_tts_openai_payload_y_costo()
     test_estado_costo()
     test_precios_modelos_claude_y_json_malo()

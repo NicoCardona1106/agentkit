@@ -115,15 +115,15 @@ respuesta trae su `usage` (tokens de texto de entrada, texto y audio de salida)
 y se registra con los precios verificados el 2026-09-25 (texto USD 2,50/10,00
 por millón, audio USD 32/64 por millón). Si la guarda de fidelidad descarta el
 audio, esa llamada también queda registrada, además de la del respaldo.
-**El costo de los respaldos es estimado**: la duración del audio se estima por
+**El costo del respaldo es estimado**: la duración del audio se estima por
 caracteres (~15 por segundo). El precio de Gemini 2.5 Flash TTS sí está
-verificado (USD 10 por millón de tokens de audio, 25 tokens/s ≈ USD 0,015/min);
-el de `gpt-4o-mini-tts` (USD 0,015/min) no — OpenAI hoy lo publica solo por
-tokens de audio.
+verificado (USD 10 por millón de tokens de audio, 25 tokens/s ≈ USD 0,015/min).
 El de Claude sí sale del `usage` real, y el de la transcripción de la duración
 real de la nota de voz (OGG de WhatsApp; otros formatos se estiman por tamaño).
 
 ## Voz del agente (sin tocar código)
+
+OpenAI retira `gpt-4o-mini-tts` el 6-ene-2027 ([tabla oficial](https://developers.openai.com/api/docs/deprecations)); la cadena queda `gpt-audio-1.5` → Gemini `Kore`.
 
 Decisión de Nicolas tras la prueba de oído a ciegas (2026-09-25, muestra «O3»):
 el agente **escucha** con OpenAI `gpt-4o-mini-transcribe` y **habla** con el
@@ -145,7 +145,6 @@ sienta humano en todo momento, calidad antes que precio.
   audio y usa el respaldo. Límite: un sustantivo cambiado en un texto largo
   (carro → moto) puede pasar.
 - **Respaldo automático:** si `gpt-audio` falla o no pasa la guarda, habla
-  `gpt-4o-mini-tts` (voz `marin`, misma `OPENAI_API_KEY`) y, si también falla,
   Gemini `gemini-3.8-flash-tts` voz `Kore` (si hay `GEMINI_API_KEY`).
   Si todo falla, o si la voz no está lista en `VOZ_TIMEOUT_TOTAL` segundos
   (default 45; cada llamada tiene además su propio timeout), la respuesta sale
@@ -164,15 +163,15 @@ Todo se cambia en el `.env` y se aplica al reiniciar el agente:
 
 | Variable | Default | Para qué |
 |----------|---------|----------|
-| `OPENAI_API_KEY` | — | Entiende notas de voz (`gpt-4o-mini-transcribe`) y habla (`gpt-audio-1.5` y su respaldo `gpt-4o-mini-tts`) |
+| `OPENAI_API_KEY` | — | Entiende notas de voz (`gpt-4o-mini-transcribe`) y habla (`gpt-audio-1.5`) |
 | `GEMINI_API_KEY` | — | Último respaldo de la voz de salida (Gemini, requiere `ffmpeg` instalado para pasar a mp3). Key con facturación activa |
-| `TTS_PROVEEDOR` | `openai-audio` | Proveedor principal: `openai-audio` (`gpt-audio-1.5`), `openai` (`gpt-4o-mini-tts`) o `gemini`. Si falla, siguen los respaldos `openai` y `gemini` que tengan key (`gpt-audio` nunca es respaldo: forzar otro sirve para no pagarlo) |
+| `TTS_PROVEEDOR` | `openai-audio` | Proveedor principal: `openai-audio` (`gpt-audio-1.5`) o `gemini`. Si falla, sigue el respaldo `gemini` si tiene key (`gpt-audio` nunca es respaldo: forzar otro sirve para no pagarlo). El valor antiguo `openai` se mapea a `openai-audio` con un aviso único |
 | `OPENAI_AUDIO_MODELO` | `gpt-audio-1.5` | Modelo conversacional de voz; solo acepta `gpt-audio*` (gana sobre `TTS_MODELO`) |
-| `TTS_VOZ` | `marin` (OpenAI) / `Kore` (Gemini) | Voz de salida. `gpt-audio` y `gpt-4o-mini-tts` aceptan las mismas: `alloy`, `ash`, `ballad`, `coral`, `echo`, `fable`, `nova`, `onyx`, `sage`, `shimmer`, `verse`, `marin`, `cedar` (verificado con llamadas reales el 2026-09-25) |
+| `TTS_VOZ` | `marin` (OpenAI) / `Kore` (Gemini) | Voz de salida. `gpt-audio` acepta: `alloy`, `ash`, `ballad`, `coral`, `echo`, `fable`, `nova`, `onyx`, `sage`, `shimmer`, `verse`, `marin`, `cedar` (verificado con llamadas reales el 2026-09-25) |
 | `VOZ_TIMEOUT_TOTAL` | `45` | Segundos máximos para tener la nota de voz (principal + respaldos); si vence, la respuesta sale en texto |
-| `GEMINI_TTS_VOZ` / `OPENAI_TTS_VOZ` | — | Voz solo para ese proveedor (`OPENAI_TTS_VOZ` vale para `gpt-audio` y `gpt-4o-mini-tts`); gana sobre `TTS_VOZ` |
-| `TTS_INSTRUCCIONES` | OpenAI: el estilo «fluido» de la muestra O3 (español de Colombia, cálido y cercano, de corrido, sin pausas largas, nada de locutor ni robot). Gemini: el estilo de su muestra Kore | Cómo habla: tono, acento, ritmo. Texto libre, p. ej. `TTS_INSTRUCCIONES="Habla como una recepcionista paisa, alegre y sin afanes"`. `gpt-audio` la recibe en el mensaje system seguida de una cláusula fija («di palabra por palabra el mensaje del usuario, no agregues ni quites nada»); `gpt-4o-mini-tts` en su campo `instructions`; Gemini no tiene ese campo y la recibe **antepuesta al texto**: `instrucciones`, una línea en blanco y el texto |
-| `TTS_MODELO` | `gpt-audio-1.5` / `gpt-4o-mini-tts` / `gemini-3.8-flash-tts` | Modelo de voz de salida; cada proveedor ignora el que no es suyo. Gemini migró del `2.5-flash-preview-tts` (Google lo apaga el 2026-11-17) al 3.8: el core pide PCM y manda el estilo en `speechMetadata`. Un `.env` que fije el 2.5 sigue usándolo hasta que Google lo apague: cambiarlo o borrar la variable |
+| `GEMINI_TTS_VOZ` / `OPENAI_TTS_VOZ` | — | Voz solo para ese proveedor (`OPENAI_TTS_VOZ` vale para `gpt-audio`); gana sobre `TTS_VOZ` |
+| `TTS_INSTRUCCIONES` | OpenAI: el estilo «fluido» de la muestra O3 (español de Colombia, cálido y cercano, de corrido, sin pausas largas, nada de locutor ni robot). Gemini: el estilo de su muestra Kore | Cómo habla: tono, acento, ritmo. Texto libre, p. ej. `TTS_INSTRUCCIONES="Habla como una recepcionista paisa, alegre y sin afanes"`. `gpt-audio` la recibe en el mensaje system seguida de una cláusula fija («di palabra por palabra el mensaje del usuario, no agregues ni quites nada»); Gemini no tiene ese campo y la recibe **antepuesta al texto**: `instrucciones`, una línea en blanco y el texto |
+| `TTS_MODELO` | `gpt-audio-1.5` / `gemini-3.8-flash-tts` | Modelo de voz de salida; cada proveedor ignora el que no es suyo. Gemini migró del `2.5-flash-preview-tts` (Google lo apaga el 2026-11-17) al 3.8: el core pide PCM y manda el estilo en `speechMetadata`. Un `.env` que fije el 2.5 sigue usándolo hasta que Google lo apague: cambiarlo o borrar la variable |
 | `STT_PROVEEDOR` | `openai` | `groq` para transcribir gratis con `GROQ_API_KEY` |
 | `VOZ_MODELO` | `gpt-4o-mini-transcribe` (OpenAI) / `whisper-large-v3` (Groq) | Modelo de transcripción |
 
@@ -206,7 +205,7 @@ salida a Gemini `Kore`. En el `.env` del agente:
   activa (hablar); el contenedor necesita `ffmpeg` (el Dockerfile de AgentKit ya
   lo instala).
 - **Borrar** `VOZ_MODELO=whisper-large-v3` (salvo que siga en Groq),
-  `TTS_VOZ=nova`/`marin`, `TTS_MODELO=gpt-4o-mini-tts` y
+  `TTS_VOZ=nova`/`marin`, el modelo TTS antiguo y
   `CLAUDE_MODEL=claude-sonnet-5` (salvo que ese agente necesite Sonnet). Si se
   quedan no rompen nada — se ignoran con un aviso o se vuelven el respaldo —,
   pero confunden. `GROQ_API_KEY` puede quedarse como respaldo.
@@ -273,7 +272,7 @@ admin). Apagado por defecto: sin `WEB_CHAT_ORIGINS`, `/chat` y `/widget.js` resp
 | IA | Anthropic Claude (`claude-haiku-4-5` por defecto, con tool use; `CLAUDE_MODEL` para cambiarlo) |
 | Canales | WhatsApp (Meta Cloud API / Twilio), Instagram DM y chat web embebido (`/chat` + `/widget.js`) |
 | Base de datos | SQLite (local) / PostgreSQL (producción) |
-| Voz | Escucha: OpenAI `gpt-4o-mini-transcribe`. Habla: OpenAI `gpt-audio-1.5` voz `marin` (respaldos `gpt-4o-mini-tts` y Gemini `Kore`). Opcional |
+| Voz | Escucha: OpenAI `gpt-4o-mini-transcribe`. Habla: OpenAI `gpt-audio-1.5` voz `marin` (respaldo Gemini `Kore`). Opcional |
 | Pagos | Wompi / MercadoPago / Stripe (opcional, según país) |
 | Deploy | Docker + Railway |
 
